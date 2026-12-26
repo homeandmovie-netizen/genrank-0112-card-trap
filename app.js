@@ -1,6 +1,7 @@
 /* ============================================================
-   전월실적 함정 — GenRank 0112 피벗 프로토타입 (로컬 전용)
-   의존성 0 · 외부 요청 0 · 데이터: data/cards.js (정적 공개 데이터)
+   전월실적 함정 — GenRank 0112 피벗 프로토타입
+   의존성 0 · 외부 요청: GenRank.com API v2 호출 1건(실패 시 기준 스냅샷 폴백)
+   데이터: data/cards.js (기준 스냅샷 2026-52주 폴백) · data/api_snapshot.js (서버 스냅샷 자리)
    ============================================================ */
 (function () {
   "use strict";
@@ -54,6 +55,201 @@
     muted: false,
     audioUnlocked: false
   };
+
+  /* ---------------- GenRank.com API v2 연동 (실패 시 기준 스냅샷 폴백) ----------------
+     · 공식 문서 https://www.genrank.com/api/v2/docs.md
+       엔드포인트: GET https://www.genrank.com/api/v2/categories/services-financial-creditcards/rankings?language=ko
+       응답: { week_start, previous_week, methodology_version, rankings:[{name, rank, score, previous_rank, …}] }
+     · 문서 안내: "Call the API from a server. There are no CORS headers, so a browser cannot call it
+       directly, and a key placed in a page would be public."
+       → 브라우저에서 직접 호출하면 CORS로 차단되므로, 페이지를 열 때 한 번 시도하고
+         ① 성공하면 주차·점수·순위를 즉시 갱신(live),
+         ② 실패하면 서버(GitHub Actions + scripts/refresh_api_snapshot.py)가 API v2로 받아 둔
+            data/api_snapshot.js(window.GENRANK_API_SNAPSHOT)가 있으면 사용(snapshot),
+         ③ 그것도 없으면 data/cards.js 기준 스냅샷(2026-52주)으로 폴백(fallback).
+     · 어느 상태인지 명세서 헤더 배지·#apiStatusText·data-api-status 로 그대로 표기한다. */
+
+  var GENRANK_API = {
+    base: "https://www.genrank.com/api/v2",
+    categoryKey: "services-financial-creditcards",
+    language: "ko",
+    limit: 10,
+    timeoutMs: 2500
+  };
+
+  var apiState = { status: "checking", detail: "" };
+
+  function apiUrl() {
+    return GENRANK_API.base + "/categories/" + GENRANK_API.categoryKey +
+      "/rankings?language=" + GENRANK_API.language + "&limit=" + GENRANK_API.limit;
+  }
+
+  function apiStatusLabel(status) {
+    var ed = D.meta.edition;
+    if (status === "live") return "GenRank API 실시간 연동 · " + ed;
+    if (status === "snapshot") return "GenRank API v2 서버 스냅샷 · " + ed;
+    if (status === "fallback") return "기준 스냅샷(" + ed + ") · 실시간 API 폴백";
+    return "GenRank API 실시간 확인 중…";
+  }
+
+  function apiBadgeSpec() {
+    var s = apiState.status;
+    if (s === "live") return { text: "● " + apiStatusLabel("live"), bg: COL.greenSoft, fg: COL.greenInk };
+    if (s === "snapshot") return { text: "● " + apiStatusLabel("snapshot"), bg: COL.blueSoft, fg: COL.blueInk };
+    if (s === "fallback") return { text: "● " + apiStatusLabel("fallback"), bg: "#F2F4F6", fg: COL.ink2 };
+    return { text: "○ GenRank API 실시간 확인 중…", bg: COL.blueSoft, fg: COL.blueInk };
+  }
+
+  function setApiStatus(status, detail) {
+    apiState.status = status;
+    apiState.detail = detail || "";
+    try { document.documentElement.setAttribute("data-api-status", status); } catch (e) { /* ignore */ }
+    var node = document.getElementById("apiStatusText");
+    if (node) node.textContent = apiStatusLabel(status);
+    if (lastModel) renderReceipt();
+  }
+
+  /* API 의 week_start(일요일, KST) → GenRank 주차 표기("2026-52주").
+     GenRank 주차는 1월 1일이 속한 주(일요일 시작)를 그 해 1주로 센다: 2026-12-20 → 2026-52주. */
+  function genrankEditionFromWeekStart(ws) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(ws || ""));
+    if (!m) return null;
+    var d = Date.UTC(+m[1], +m[2] - 1, +m[3]);
+    var year = +m[1], best = null;
+    for (var yy = year - 1; yy <= year + 1; yy++) {
+      var jan1 = new Date(Date.UTC(yy, 0, 1));
+      var week1 = Date.UTC(yy, 0, 1 - jan1.getUTCDay());
+      if (week1 <= d) best = yy + "-" + (Math.round((d - week1) / 604800000) + 1) + "주";
+    }
+    return best;
+  }
+
+  /* GenRank API 의 엔티티 이름 → 계산기 카드 id (이름 표기가 API/공시에서 조금씩 달라 정규화 매칭) */
+  function apiCardId(name) {
+    var n = String(name || "").toLowerCase().replace(/[\s()\[\]{}·._\-\/&,+]/g, "");
+    if (n.indexOf("mrlife") >= 0) return "mrlife";
+    if (n.indexOf("deepoil") >= 0) return "deepoil";
+    if (n.indexOf("mileageplatinum") >= 0 || n.indexOf("스카이패스") >= 0) return "mileage";
+    if (n.indexOf("zeroedition3") >= 0 || n.indexOf("zeroedition") >= 0) return "zero3";
+    if (n.indexOf("sol") >= 0 && n.indexOf("체크") >= 0) return "solcheck";
+    if (n.indexOf("트래블로그") >= 0) return "travelogue";
+    if (n.indexOf("카드의정석2") >= 0 || n.indexOf("의정석2") >= 0) return "super2";
+    return null;
+  }
+
+  function applyEditionDom() {
+    var i, els;
+    els = document.querySelectorAll(".js-edition");
+    for (i = 0; i < els.length; i++) els[i].textContent = D.meta.edition;
+    els = document.querySelectorAll(".js-methodology");
+    for (i = 0; i < els.length; i++) els[i].textContent = D.meta.methodology;
+    els = document.querySelectorAll(".js-measured");
+    for (i = 0; i < els.length; i++) els[i].textContent = D.meta.measured;
+  }
+
+  function renderCardsIndex() {
+    var list = document.getElementById("cardsIndex");
+    if (!list) return;
+    var byId = {};
+    D.cards.forEach(function (c) { byId[c.id] = c; });
+    var items = Array.prototype.slice.call(list.querySelectorAll(".ci-item"));
+    items.forEach(function (li) {
+      var c = byId[li.dataset.id];
+      if (!c) return;
+      var rankEl = li.querySelector(".ci-rank");
+      var scoreEl = li.querySelector(".ci-score");
+      if (rankEl) rankEl.textContent = String(c.genrank);
+      if (scoreEl) scoreEl.textContent = "GenRank " + c.score;
+    });
+    items.sort(function (a, b) { return (byId[a.dataset.id].genrank - byId[b.dataset.id].genrank) || (a.dataset.id < b.dataset.id ? -1 : 1); });
+    items.forEach(function (li) { list.appendChild(li); });
+  }
+
+  function rebuildWalletDom() {
+    if (!walletList) return;
+    walletList.innerHTML = "";
+    rowEls = {};
+    buildRows();
+  }
+
+  /* API 응답(rankings)을 계산기 데이터에 반영. 반영 성공 시 true */
+  function applyApiRankings(payload) {
+    if (!payload || !Array.isArray(payload.rankings) || !payload.rankings.length) return false;
+    var byId = {};
+    D.cards.forEach(function (c) { byId[c.id] = c; });
+    var updates = [], gotRank1 = false, seen = {};
+    payload.rankings.forEach(function (r) {
+      var id = apiCardId(r && r.name);
+      if (!id || !byId[id] || seen[id]) return;
+      seen[id] = true;
+      if (r.rank === 1) gotRank1 = true;
+      updates.push({ card: byId[id], rank: r.rank, score: r.score });
+    });
+    if (!updates.length) return false;
+
+    var weekStart = /^\d{4}-\d{2}-\d{2}$/.test(String(payload.week_start || "")) ? payload.week_start : null;
+    var edition = genrankEditionFromWeekStart(weekStart);
+    if (edition) D.meta.edition = edition;
+    if (weekStart) { D.meta.measured = weekStart; D.meta.apiWeekStart = weekStart; }
+    if (payload.methodology_version) D.meta.methodology = "v" + String(payload.methodology_version).replace(/^v/i, "");
+
+    updates.forEach(function (u) {
+      if (typeof u.score === "number" && isFinite(u.score)) u.card.score = Math.round(u.score * 10) / 10;
+      /* API 1위 카드가 우리 7장 안에 있을 때만 순위(genrank)를 갱신 — 밖이면 계산기의 'GenRank 1위' 전제 유지 */
+      if (gotRank1 && typeof u.rank === "number" && u.rank >= 1) u.card.genrank = u.rank;
+    });
+    if (gotRank1) {
+      var maxRank = 0;
+      D.cards.forEach(function (c) { if (c.genrank > maxRank) maxRank = c.genrank; });
+      D.cards.forEach(function (c) { if (!seen[c.id]) c.genrank = ++maxRank; });
+    }
+
+    applyEditionDom();
+    renderCardsIndex();
+    rebuildWalletDom();
+    firstPaintDone = false;  /* 프로그램 갱신: FLIP 애니메이션·삑 없이 바로 반영 */
+    prevTopId = null;
+    update({});
+    firstPaintDone = true;
+    return true;
+  }
+
+  function connectGenRankApi() {
+    setApiStatus("checking");
+    var ctrl = null;
+    try { if (window.AbortController) ctrl = new AbortController(); } catch (e) { /* ignore */ }
+    var timer = setTimeout(function () { try { if (ctrl) ctrl.abort(); } catch (e) { /* ignore */ } }, GENRANK_API.timeoutMs);
+    var req;
+    try {
+      req = fetch(apiUrl(), {
+        method: "GET",
+        mode: "cors",
+        credentials: "omit",
+        cache: "no-store",
+        headers: { Accept: "application/json" },
+        signal: ctrl ? ctrl.signal : undefined
+      });
+    } catch (e) { req = Promise.reject(e); }
+
+    req.then(function (res) {
+      if (!res || !res.ok) throw new Error("HTTP " + (res ? res.status : "?"));
+      return res.json();
+    }).then(function (json) {
+      clearTimeout(timer);
+      if (applyApiRankings(json)) { setApiStatus("live"); return; }
+      throw new Error("unexpected payload");
+    }).catch(function (err) {
+      clearTimeout(timer);
+      /* ① 서버(GitHub Actions)가 GenRank API v2로 받아 둔 스냅샷이 있으면 사용 */
+      var snap = window.GENRANK_API_SNAPSHOT;
+      if (snap && Array.isArray(snap.rankings) && snap.rankings.length && applyApiRankings(snap)) {
+        setApiStatus("snapshot", err && err.message);
+        return;
+      }
+      /* ② 기준 스냅샷(data/cards.js · 2026-52주) 유지 */
+      setApiStatus("fallback", err && err.message);
+    });
+  }
 
   /* ---------------- compute engine ---------------- */
 
@@ -295,13 +491,18 @@
     }
 
     var ai = m.ai, top = m.top, same = top.card.id === ai.card.id;
+    var edLabel = D.meta.edition || "2026-52주";
 
     /* ---- header ---- */
-    var ph = pill(L, y, "GENRANK 0112 · 2026-52주", COL.blueSoft, COL.blueInk, 15);
-    lbl("NO. 2026-52", R, y + ph / 2 + 5, "600 14px " + F_SANS, COL.muted, "right");
+    var ph = pill(L, y, "GENRANK 0112 · " + edLabel, COL.blueSoft, COL.blueInk, 15);
+    lbl("NO. " + String(edLabel).replace(/주\s*$/, ""), R, y + ph / 2 + 5, "600 14px " + F_SANS, COL.muted, "right");
     y += ph + 16;
     lbl("전월실적 요약 명세서", L, y + 29, "800 30px " + F_SANS, COL.ink, "left"); y += 29 + 9;
-    lbl("GenRank AI 추천 1위 카드, 내 지갑에서는?", L, y + 15, "500 16px " + F_SANS, COL.muted, "left"); y += 15 + 16;
+    lbl("GenRank AI 추천 1위 카드, 내 지갑에서는?", L, y + 15, "500 16px " + F_SANS, COL.muted, "left"); y += 15 + 10;
+    /* API 상태 배지 — 실시간 연동 / 기준 스냅샷 폴백을 명세서에 그대로 표기 */
+    var ab = apiBadgeSpec();
+    var abh = pill(L, y, ab.text, ab.bg, ab.fg, 14.5);
+    y += abh + 12;
     rule(y); y += 18;
 
     /* ---- summary ---- */
@@ -362,8 +563,8 @@
     sumLines.forEach(function (ln, i) { lbl(ln, CX, y + 15 + i * 23, sumFont, COL.ink, "center"); });
     y += 15 + sumLines.length * 23 + 2;
 
-    lbl("출처: GenRank.com 신용카드 2026-52주 (v7.2) · 카드사 공시 기반 예시 계산", CX, y + 13, "500 13px " + F_SANS, COL.muted, "center"); y += 13 + 15;
-    lbl("발급·이용 권유 아님 · 실시간 조회 아님 · GenRank 0112", CX, y + 12, "500 13px " + F_SANS, COL.muted, "center"); y += 12 + 12;
+    lbl("출처: GenRank.com 신용카드 " + edLabel + " (" + D.meta.methodology + ") · 카드사 공시 기반 예시 계산", CX, y + 13, "500 13px " + F_SANS, COL.muted, "center"); y += 13 + 15;
+    lbl("발급·이용 권유 아님 · 카드 조건은 공시 기준 · GenRank 0112", CX, y + 12, "500 13px " + F_SANS, COL.muted, "center"); y += 12 + 12;
 
     return {
       height: Math.round(y + 28),
@@ -709,7 +910,7 @@
     var text = [
       "전월실적 함정 — GenRank AI 추천 1위 카드 " + ai.card.name + ": 내 지갑 실제 혜택 " + (ai.meets ? won(ai.benefit) : "₩0") + (!ai.meets ? " (전월실적 " + fmt(ai.shortfall) + "원 미달)" : ""),
       "내 지갑 1위: " + top.card.name + " (GenRank " + top.card.genrank + "위) — 월 " + won(top.net),
-      "이번 달 " + fmt(m.spend) + "원" + (ai.excl > 0 ? " · 실적 제외(기프트카드·선불충전) " + fmt(ai.excl) + "원" : "") + " · 출처: GenRank.com 신용카드 2026-52주"
+      "이번 달 " + fmt(m.spend) + "원" + (ai.excl > 0 ? " · 실적 제외(기프트카드·선불충전) " + fmt(ai.excl) + "원" : "") + " · 출처: GenRank.com 신용카드 " + D.meta.edition
     ].join("\n");
 
     function done() { flashBtn(copyBtn, "복사됨 ✓"); }
@@ -787,6 +988,9 @@
         setTimeout(function () { flipEl.classList.remove("is-flipping"); }, 950);
       }, 420);
     }
+
+    /* GenRank.com API v2 실시간 호출 시도 → 실패 시 서버 스냅샷/기준 스냅샷 폴백 */
+    connectGenRankApi();
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);

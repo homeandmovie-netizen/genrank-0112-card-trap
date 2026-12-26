@@ -37,7 +37,7 @@
       <span class="brand-sub">GenRank 0112</span>
     </div>
     <div class="topbar-right">
-      <span class="source-chip"><span class="src-full">출처: <a href="https://www.genrank.com/ko-kr/c/services-financial-creditcards" target="_blank" rel="noopener">GenRank.com</a> · 신용카드 2026-52주</span><span class="src-short">출처: <a href="https://www.genrank.com/ko-kr/c/services-financial-creditcards" target="_blank" rel="noopener">GenRank.com</a></span></span>
+      <span class="source-chip"><span class="src-full">출처: <a href="https://www.genrank.com/ko-kr/c/services-financial-creditcards" target="_blank" rel="noopener">GenRank.com</a> · 신용카드 <span class="js-edition">2026-52주</span></span><span class="src-short">출처: <a href="https://www.genrank.com/ko-kr/c/services-financial-creditcards" target="_blank" rel="noopener">GenRank.com</a></span></span>
       <button id="muteBtn" class="sound-btn" type="button" aria-pressed="false" aria-label="삑- 단말기 소리 켜짐. 누르면 끄기">
         <span class="sound-ico" aria-hidden="true">🔊</span><span class="sound-txt">소리 켜짐</span>
       </button>
@@ -95,12 +95,13 @@
       </div>
 
       <aside class="col-receipt" aria-label="영수증">
+        <p class="sr-only" id="apiStatusText" role="status" aria-live="polite">GenRank API 실시간 확인 중…</p>
         <div class="receipt-wrap"><canvas id="receipt" role="img" aria-label="전월실적 함정 영수증"></canvas></div>
         <div class="receipt-actions">
           <button class="btn" id="downloadBtn" type="button"><span aria-hidden="true">⬇</span> 영수증 PNG 저장</button>
           <button class="btn ghost" id="copyBtn" type="button"><span aria-hidden="true">⧉</span> 한 줄 요약 복사</button>
         </div>
-        <p class="receipt-cap">공개 상품설명서 기반 정적 계산 · 실시간 카드사 조회 아님</p>
+        <p class="receipt-cap">공개 상품설명서 기반 예시 계산 · 실시간 카드사 조회 아님 · GenRank API v2 연동</p>
       </aside>
 
     </section>
@@ -113,7 +114,7 @@
       </div>
       <p class="sr-only" id="rankLive" role="status" aria-live="polite" aria-atomic="true"></p>
       <ol class="wallet-list" id="walletList"></ol>
-      <p class="rank-foot">GenRank 순위는 AI 6곳 답변에서 카드가 언급된 점수의 합(2026-52주 · 방법론 v7.2). '내 지갑 순위'는 이 페이지의 단순화 계산입니다. <a href="#assume">계산 기준 보기</a></p>
+      <p class="rank-foot">GenRank 순위는 AI 6곳 답변에서 카드가 언급된 점수의 합(<span class="js-edition">2026-52주</span> · 방법론 <span class="js-methodology">v7.2</span>). '내 지갑 순위'는 이 페이지의 단순화 계산입니다. <a href="#assume">계산 기준 보기</a></p>
     </section>
 
     <section class="why" id="why" aria-labelledby="whyTitle">
@@ -153,7 +154,7 @@
       <div class="sec-head">
         <p class="eyebrow"><span class="eyebrow-line" aria-hidden="true"></span>GENRANK 신용카드 2026-52주 TOP 7</p>
         <h2 class="sec-title" id="cardsIndexTitle">카드 7장 <em>한눈에</em> — 계산기 전에 보는 공식 조건</h2>
-        <p class="sec-desc">GenRank.com 신용카드 지수 2026-52주(2026-12-20 측정 · 방법론 v7.2 · AI 서비스 6곳) 1~7위 · 카드사 공개 상품 안내 2026-12 기준</p>
+        <p class="sec-desc">GenRank.com 신용카드 지수 <span class="js-edition">2026-52주</span>(<span class="js-measured">2026-12-20</span> 측정 · 방법론 <span class="js-methodology">v7.2</span> · AI 서비스 6곳) 1~7위 · 카드사 공개 상품 안내 2026-12 기준 · 페이지를 열면 GenRank API v2로 최신 주차 확인</p>
       </div>
       <ol class="ci-list" id="cardsIndex">
         <li class="ci-item" data-id="mrlife">
@@ -230,6 +231,7 @@
           <li><b>신한카드 SOL트래블 체크</b>: 전월 국내 이용금액(아파트관리비·공과금·세금·해외·기프트카드·선불충전 제외, 교통은 전전월 기준이라 한 달 늦게 반영·실적 포함) 30만 원 이상일 때 편의점 5%(월 3,000원)·국내 대중교통 1%(월 3,000원). 연회비 0원. 해외 수수료 면제는 실적 무관이지만 현금 혜택으로 환산하지 않음.</li>
           <li><b>우리 카드의정석2 SUPER</b>: 국내외 2.0% 청구할인(월 한도 10만 원), 전월실적 없음. 계산 대상 = 사용액 − 아파트관리비·세금 − 기프트카드·선불충전(공식 할인 제외: 세금·공과금·아파트관리비·상품권·선불·기프트카드·교통카드 충전 등). 신규 발급 연회비 100% 캐시백 이벤트는 <b>반영하지 않음</b>.</li>
           <li><b>연회비</b>는 12개월로 나눈 월 환산액을 차감(국내전용 기준). <b>실질 손익 = 월 혜택 − 연회비 월 환산</b>. Mr.Life 연회비 15,000원은 신한카드 공식 페이지 표기(국내전용 1.5만 원 / 해외겸용 1.8만 원) 기준.</li>
+          <li><b>GenRank.com API v2 연동</b>: 페이지를 열면 <code>GET https://www.genrank.com/api/v2/categories/services-financial-creditcards/rankings?language=ko</code> 를 브라우저에서 직접 호출해 최신 주차·점수·순위를 확인합니다. GenRank.com API v2는 CORS 헤더를 제공하지 않고 키를 페이지에 둘 수 없다고 공식 문서(<a href="https://www.genrank.com/api/v2/docs.md" target="_blank" rel="noopener">api/v2/docs.md</a>)에 안내되어 있어 브라우저 호출이 차단되면, ① 서버(GitHub Actions)가 같은 API v2로 받아 둔 스냅샷(<code>data/api_snapshot.js</code>)이 있으면 그것을, ② 없으면 <code>data/cards.js</code>의 <b>기준 스냅샷(2026-52주)</b>을 사용합니다. 어느 데이터인지는 명세서 상단 배지에 표기합니다.</li>
         </ul>
         <p class="assume-note">이 페이지는 GenRank.com 공개 순위와 카드사 공시 자료를 바탕으로 한 <b>예시·참고용 계산기</b>입니다. 실시간 카드사 조회가 아니며, 특정 카드의 발급·이용을 권유하지 않습니다. 실제 혜택·조건은 카드사 최신 상품설명서와 약관을 확인하세요.</p>
       </div>
@@ -241,7 +243,8 @@
       <div>
         <p class="foot-h">출처</p>
         <ul class="src-list">
-          <li><a href="https://www.genrank.com/ko-kr/c/services-financial-creditcards" target="_blank" rel="noopener">GenRank.com — 신용카드 지수 (2026-52주 · 2026-12-20 · 방법론 v7.2)</a></li>
+          <li><a href="https://www.genrank.com/ko-kr/c/services-financial-creditcards" target="_blank" rel="noopener">GenRank.com — 신용카드 지수 (<span class="js-edition">2026-52주</span> · <span class="js-measured">2026-12-20</span> · 방법론 <span class="js-methodology">v7.2</span>)</a></li>
+          <li><a href="https://www.genrank.com/api/v2/docs.md" target="_blank" rel="noopener">GenRank.com API v2 문서 — 신용카드 카테고리 순위 엔드포인트</a></li>
           <li><a href="https://www.shinhancard.com/pconts/html/card/apply/credit/1187937_2207.html" target="_blank" rel="noopener">신한카드 Mr.Life 상품 안내</a></li>
           <li><a href="https://www.shinhancard.com/pconts/html/benefit/event/1235378_2239.html" target="_blank" rel="noopener">신한카드 이벤트 — Mr.Life 연회비 표기(국내전용 1.5만 원 / 해외겸용 1.8만 원)</a></li>
           <li><a href="https://www.shinhancard.com/pconts/html/card/apply/credit/1188274_2207.html" target="_blank" rel="noopener">신한카드 Deep Oil 상품 안내</a></li>
@@ -255,13 +258,14 @@
       <div>
         <p class="foot-h">이 페이지에 대해</p>
         <p class="foot-p">GenRank.com 개발 공모전 참가번호 0112 출품작. GenRank AI 추천 1위 카드와 내 지갑에서 실제로 남는 돈이 다르다는 '전월실적 함정'을 1초 만에 체감하도록 만들었습니다. 카드 조건은 2026-12 공개 상품 안내 기준이며 바뀔 수 있습니다.</p>
-        <p class="foot-p foot-small">정적 공개 데이터 · 외부 API 호출 없음 · 개인정보 수집 없음</p>
+        <p class="foot-p foot-small">GenRank.com API v2 연동(브라우저 직접 호출 실패 시 기준 스냅샷 2026-52주 폴백) · 개인정보 수집 없음 · 외부 폰트/CDN 없음</p>
       </div>
     </div>
   </footer>
 </div>
 
 <script src="data/cards.js"></script>
+<script src="data/api_snapshot.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

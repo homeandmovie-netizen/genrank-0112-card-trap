@@ -1,8 +1,16 @@
-# 데이터 출처 · 검증 메모 (2026-12-26 KST 작성 · v2 — 독립 검수 P0/P1 반영)
+# 데이터 출처 · 검증 메모 (2026-12-26 KST 작성 · v3 — GenRank API v2 연동 추가)
 
-> 이 프로토타입은 **외부 API를 호출하지 않습니다.** 아래 공개 자료에서 확인한 값을 `data/cards.js`에
-> 정적 데이터로 담았고, 계산은 페이지 안에서 단순화 모델로 수행합니다.
+> 이 페이지는 **GenRank.com API v2**(신용카드 카테고리 순위)를 먼저 호출하고, 차단(CORS·키 비노출 원칙)되면
+> 서버 스냅샷(`data/api_snapshot.js`) → `data/cards.js` **기준 스냅샷(2026-52주)** 순으로 폴백합니다.
+> 카드 조건·혜택 데이터는 아래 공개 자료에서 확인한 값을 `data/cards.js`에 담았고, 계산은 페이지 안에서 단순화 모델로 수행합니다.
 > 발급·이용 권유가 아니며, 실제 조건은 카드사 최신 상품설명서·약관을 확인해야 합니다.
+>
+> **v3 변경(GenRank.com API v2 연동, 2026-12-26)**:
+> - 엔드포인트: `GET https://www.genrank.com/api/v2/categories/services-financial-creditcards/rankings?language=ko&limit=10` (공식 문서 https://www.genrank.com/api/v2/docs.md)
+> - 공식 문서: "Call the API from a server. There are no CORS headers, so a browser cannot call it directly, and a key placed in a page would be public."
+>   → 실측(2026-12-26 12:45 KST): 무키 `GET` = HTTP 401 `UNAUTHORIZED`, `OPTIONS` = 204(ACAO 헤더 없음). 브라우저 직접 호출은 CORS로 차단 → 화면 배지 "기준 스냅샷(2026-52주) · 실시간 API 폴백".
+> - 서버 측 호출: `scripts/refresh_api_snapshot.py`(`Authorization: Bearer $GENRANK_API_KEY`, 키는 저장소·페이지에 없음) → `.github/workflows/refresh-genrank-snapshot.yml` 매주 월 06:00 KST → `data/api_snapshot.js`.
+> - QA: 기본 로드(호출 시도 → CORS 차단 → fallback) · 라이브 목(200 + CORS 허용 → live, week 2026-12-27 → `2027-1주`, 점수 +0.5 반영) · 서버 스냅샷 목 → snapshot 모두 통과.
 >
 > **v2 변경(독립 검수 P0/P1, 2026-12-26)**:
 > - P0-1 — 교통 "전전월 기준"은 **제외가 아니라 한 달 늦게 반영**이므로 전월실적에 포함. 시나리오 C 함정 토글을
