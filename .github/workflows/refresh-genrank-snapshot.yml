@@ -1,0 +1,50 @@
+# GenRank.com API v2 — 신용카드 카테고리 순위 스냅샷 서버 갱신
+#
+# 왜 서버(Actions)에서 부르나: API v2는 CORS 헤더가 없고 키를 페이지에 둘 수 없어
+# (공식 문서 https://www.genrank.com/api/v2/docs.md) 브라우저가 직접 호출할 수 없다.
+# 이 워크플로가 저장소 Secret `GENRANK_API_KEY`로 API v2를 호출해 data/api_snapshot.js를 갱신한다.
+# 키는 저장소·페이지에 없다. Secret이 없으면 아무것도 하지 않고 성공(exit 0)으로 끝난다.
+#
+# 일정: 매주 월요일 06:00 KST (일요일 21:00 UTC) — GenRank.com 한국 지수는 일요일(KST)이 측정일.
+name: refresh-genrank-snapshot
+
+on:
+  schedule:
+    - cron: '0 21 * * 0'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  refresh:
+
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Refresh snapshot from GenRank.com API v2
+        env:
+          GENRANK_API_KEY: ${{ secrets.GENRANK_API_KEY }}
+        run: |
+          if [ -z "$GENRANK_API_KEY" ]; then
+            echo "GENRANK_API_KEY secret is not set — keeping the current snapshot (no change)."
+            exit 0
+          fi
+          python3 scripts/refresh_api_snapshot.py
+
+      - name: Commit data/api_snapshot.js if changed
+        run: |
+          if git diff --quiet -- data/api_snapshot.js; then
+            echo "no change"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/api_snapshot.js
+          git commit -m "data: GenRank.com API v2 신용카드 순위 스냅샷 갱신"
+          git push
+
